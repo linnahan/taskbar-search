@@ -1,0 +1,17 @@
+# 只跟踪源码、构建脚本和 Everything SDK 的运行时 DLL；
+# 截图、探针、临时输出和历史 exe 都是本机验证产物，不进入仓库。
+*
+!.gitignore
+!README.md
+!build.ps1
+!src/
+!src/**
+!vendor/
+!vendor/sdk/
+!vendor/sdk/dll/
+!vendor/sdk/dll/Everything64.dll
+
+# 构建输出
+dist/
+bin/
+obj/
