@@ -222,6 +222,15 @@ namespace TaskbarSearch
             Invalidate();
         }
 
+        public void CloseMenu()
+        {
+            try
+            {
+                if (_menu.Visible) _menu.Close();
+            }
+            catch { }
+        }
+
         public void MoveSelection(int delta)
         {
             if (_list.Items.Count == 0) return;
@@ -759,6 +768,7 @@ namespace TaskbarSearch
         {
             if (disposing)
             {
+                CloseMenu();
                 _toastTimer.Dispose();
                 _menu.Dispose();
                 _titleFont.Dispose();
@@ -1219,6 +1229,7 @@ namespace TaskbarSearch
         private void HidePopup()
         {
             _focusTimer.Stop();
+            _popup.CloseMenu();
             if (_popup.Visible)
             {
                 _popup.Hide();
