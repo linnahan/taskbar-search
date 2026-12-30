@@ -3,8 +3,11 @@
 *
 !.gitignore
 !README.md
+!README.en.md
 !LICENSE
 !build.ps1
+!docs/
+!docs/**
 !src/
 !src/**
 !vendor/

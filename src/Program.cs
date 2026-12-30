@@ -10,9 +10,9 @@ using System.Diagnostics;
 [assembly: AssemblyTitle("Win10SearchBox")]
 [assembly: AssemblyDescription("Win10 任务栏搜索框（C# WinForms + Everything）")]
 [assembly: AssemblyProduct("Win10SearchBox")]
-[assembly: AssemblyVersion("1.5.8.0")]
-[assembly: AssemblyFileVersion("1.5.8.0")]
-[assembly: AssemblyInformationalVersion("1.5.8")]
+[assembly: AssemblyVersion("1.5.9.0")]
+[assembly: AssemblyFileVersion("1.5.9.0")]
+[assembly: AssemblyInformationalVersion("1.5.9")]
 
 namespace TaskbarSearch
 {

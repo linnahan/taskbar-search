@@ -70,6 +70,54 @@ namespace TaskbarSearch
         }
     }
 
+    internal static class TraceLog
+    {
+        private static readonly bool Enabled = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "trace.on"));
+        private static readonly string FilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "trace.log");
+
+        public static void Write(string msg)
+        {
+            if (Enabled == false) return;
+            try
+            {
+                File.AppendAllText(FilePath, DateTime.Now.ToString("HH:mm:ss.fff") + " " + msg + "\r\n");
+            }
+            catch { }
+        }
+
+        public static string FgInfo()
+        {
+            IntPtr fg = NativeMethods.GetForegroundWindow();
+            if (fg == IntPtr.Zero) return "fg=none";
+            uint pid;
+            NativeMethods.GetWindowThreadProcessId(fg, out pid);
+            StringBuilder cls = new StringBuilder(128);
+            NativeMethods.GetClassName(fg, cls, cls.Capacity);
+            return "fg=" + pid + ":" + cls.ToString();
+        }
+
+        public static void WriteStack(string tag)
+        {
+            if (Enabled == false) return;
+            try
+            {
+                StackTrace st = new StackTrace(1, false);
+                StackFrame[] frames = st.GetFrames();
+                StringBuilder sb = new StringBuilder();
+                if (frames != null)
+                {
+                    for (int i = 0; i < frames.Length && i < 8; i++)
+                    {
+                        if (i > 0) sb.Append("<-");
+                        sb.Append(frames[i].GetMethod() == null ? "?" : frames[i].GetMethod().Name);
+                    }
+                }
+                Write(tag + " stack=" + sb.ToString());
+            }
+            catch { }
+        }
+    }
+
     public sealed class ResultPopup : Form
     {
         public const int RowHeight = 52;
@@ -141,9 +189,11 @@ namespace TaskbarSearch
             _menu.MinimumSize = new Size(220, 0);
             _menu.Closed += delegate
             {
+                TraceLog.Write("menu.Closed popupVisible=" + Visible + " menuVisible=" + _menu.Visible + " " + TraceLog.FgInfo());
                 Action handler = MenuClosed;
                 if (handler != null) handler();
             };
+            _menu.Opened += delegate { TraceLog.Write("menu.Opened popupVisible=" + Visible + " " + TraceLog.FgInfo()); };
             _miLocate = new ToolStripMenuItem("打开文件所在位置");
             _miLocate.Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold, GraphicsUnit.Point);
             _miOpen = new ToolStripMenuItem("打开");
@@ -206,6 +256,7 @@ namespace TaskbarSearch
 
         public void ShowResults(List<ResultItem> items, Rectangle bounds, string query)
         {
+            TraceLog.Write("ShowResults start n=" + items.Count + " menu=" + IsMenuVisible + " popupVisible=" + Visible + " " + TraceLog.FgInfo());
             _query = query ?? "";
             _hoverIndex = -1;
             _list.BeginUpdate();
@@ -220,13 +271,28 @@ namespace TaskbarSearch
             if (Visible == false) Show();
             _list.Invalidate();
             Invalidate();
+            TraceLog.Write("ShowResults end popupVisible=" + Visible + " menu=" + IsMenuVisible + " " + TraceLog.FgInfo());
+        }
+
+        public bool IsMenuVisible
+        {
+            get
+            {
+                try { return _menu.Visible; }
+                catch { return false; }
+            }
         }
 
         public void CloseMenu()
         {
             try
             {
-                if (_menu.Visible) _menu.Close();
+                if (_menu.Visible)
+                {
+                    TraceLog.Write("CloseMenu menuVisible=true " + TraceLog.FgInfo());
+                    _menu.Close();
+                    TraceLog.Write("CloseMenu after menuVisible=" + _menu.Visible + " " + TraceLog.FgInfo());
+                }
             }
             catch { }
         }
@@ -345,6 +411,7 @@ namespace TaskbarSearch
 
         private void List_MouseDown(object sender, MouseEventArgs e)
         {
+            TraceLog.Write("List_MouseDown btn=" + e.Button + " loc=" + e.Location + " " + TraceLog.FgInfo());
             int idx = _list.IndexFromPoint(e.Location);
             if (idx < 0) return;
             int oldSelected = _list.SelectedIndex;
@@ -356,6 +423,7 @@ namespace TaskbarSearch
 
         private void List_MouseUp(object sender, MouseEventArgs e)
         {
+            TraceLog.Write("List_MouseUp btn=" + e.Button + " loc=" + e.Location + " " + TraceLog.FgInfo());
             if (e.Button != MouseButtons.Right) return;
             int idx = _list.IndexFromPoint(e.Location);
             if (idx < 0 || idx >= _list.Items.Count) return;
@@ -372,7 +440,9 @@ namespace TaskbarSearch
             _miOpen.Enabled = valid;
             _miCopy.Enabled = valid;
             if (_miLocate.Enabled == false && _miOpen.Enabled == false && _miCopy.Enabled == false) return;
+            TraceLog.Write("List_MouseUp before menu.Show popupVisible=" + Visible + " " + TraceLog.FgInfo());
             _menu.Show(_list, e.Location);
+            TraceLog.Write("List_MouseUp after menu.Show menuVisible=" + _menu.Visible + " popupVisible=" + Visible + " " + TraceLog.FgInfo());
         }
 
         // Ctrl+Enter: jump straight to the selected item's folder.
@@ -452,6 +522,7 @@ namespace TaskbarSearch
 
         private void Popup_Deactivate(object sender, EventArgs e)
         {
+            TraceLog.Write("Popup_Deactivate popupVisible=" + Visible + " " + TraceLog.FgInfo());
             Action handler = FocusLost;
             if (handler != null) handler();
         }
@@ -1131,6 +1202,7 @@ namespace TaskbarSearch
         {
             string q = _box.Text.Trim();
             if (q.Length == 0) { HidePopup(); return; }
+            TraceLog.Write("RunSearch qLen=" + q.Length + " menu=" + _popup.IsMenuVisible + " popupVisible=" + _popup.Visible + " " + TraceLog.FgInfo());
             List<ResultItem> items = SearchEngine.Search(q);
             if (q != _box.Text.Trim()) return;
             int rows = Math.Min(items.Count, 8);
@@ -1153,9 +1225,11 @@ namespace TaskbarSearch
         {
             if (Visible == false) return;
             IntPtr fg = NativeMethods.GetForegroundWindow();
+            TraceLog.Write("KeepKeyboardFocus fgIsPopup=" + (fg == _popup.Handle) + " " + TraceLog.FgInfo());
             if (fg == _popup.Handle)
             {
                 Activate();
+                TraceLog.Write("KeepKeyboardFocus Activate done " + TraceLog.FgInfo());
                 if (_box.Focused == false) _box.Focus();
             }
         }
@@ -1177,14 +1251,24 @@ namespace TaskbarSearch
         // put keyboard focus back into the search box so typing can continue.
         private void Popup_MenuClosed()
         {
+            TraceLog.Write("Popup_MenuClosed popupVisible=" + _popup.Visible + " " + TraceLog.FgInfo());
             if (_popup.Visible == false) return;
             try
             {
                 BeginInvoke((Action)delegate
                 {
+                    TraceLog.Write("Popup_MenuClosed BeginInvoke popupVisible=" + _popup.Visible + " " + TraceLog.FgInfo());
                     if (_popup.Visible == false) return;
+                    // If the menu was dismissed by clicking another application,
+                    // do not steal focus back: the focus timer will hide the popup.
+                    if (IsOursForeground() == false)
+                    {
+                        TraceLog.Write("Popup_MenuClosed other foreground -> no refocus " + TraceLog.FgInfo());
+                        return;
+                    }
                     Activate();
                     if (_box.Focused == false) _box.Focus();
+                    TraceLog.Write("Popup_MenuClosed refocus done " + TraceLog.FgInfo());
                 });
             }
             catch { }
@@ -1192,12 +1276,14 @@ namespace TaskbarSearch
 
         private void Popup_FocusLost()
         {
+            TraceLog.Write("Popup_FocusLost startFocusTimer " + TraceLog.FgInfo());
             _focusTimer.Stop();
             _focusTimer.Start();
         }
 
         private void SearchForm_Deactivate(object sender, EventArgs e)
         {
+            TraceLog.Write("SearchForm_Deactivate startFocusTimer " + TraceLog.FgInfo());
             UpdateAppearance();
             _focusTimer.Stop();
             _focusTimer.Start();
@@ -1205,6 +1291,7 @@ namespace TaskbarSearch
 
         private void SearchForm_Activated(object sender, EventArgs e)
         {
+            TraceLog.Write("SearchForm_Activated boxFocused=" + _box.Focused + " textLen=" + _box.Text.Trim().Length + " menu=" + _popup.IsMenuVisible + " " + TraceLog.FgInfo());
             UpdateAppearance();
             if (_box.Focused && _box.Text.Trim().Length > 0) ScheduleSearch();
         }
@@ -1220,20 +1307,28 @@ namespace TaskbarSearch
         private void FocusTimer_Tick(object sender, EventArgs e)
         {
             _focusTimer.Stop();
+            TraceLog.Write("FocusTimer_Tick popupVisible=" + _popup.Visible + " menu=" + _popup.IsMenuVisible + " oursFg=" + IsOursForeground() + " " + TraceLog.FgInfo());
             if (_popup.Visible == false) return;
+            // A result's right-click menu is owned by the popup itself and is not
+            // a reason to dismiss the search popup.
+            if (_popup.IsMenuVisible) return;
             if (IsOursForeground()) return;
+            TraceLog.Write("FocusTimer_Tick -> HidePopup");
             HidePopup();
             Invalidate();
         }
 
         private void HidePopup()
         {
+            TraceLog.Write("HidePopup enter popupVisible=" + _popup.Visible + " menu=" + _popup.IsMenuVisible + " " + TraceLog.FgInfo());
+            TraceLog.WriteStack("HidePopup");
             _focusTimer.Stop();
             _popup.CloseMenu();
             if (_popup.Visible)
             {
                 _popup.Hide();
             }
+            TraceLog.Write("HidePopup done popupVisible=" + _popup.Visible + " " + TraceLog.FgInfo());
         }
 
         private bool IsOursForeground()
@@ -1249,6 +1344,16 @@ namespace TaskbarSearch
         private void PosTimer_Tick(object sender, EventArgs e)
         {
             _tick++;
+            bool tracing = _popup.Visible || _popup.IsMenuVisible || Visible;
+            if (tracing) TraceLog.Write("PosTimer start popup=" + _popup.Visible + " menu=" + _popup.IsMenuVisible + " mainVisible=" + Visible + " " + TraceLog.FgInfo());
+            // While a context menu is open the popup must not be moved,
+            // re-activated or hidden by the periodic layout timer. Re-entering
+            // the main form here would steal focus from the menu and close it.
+            if (_popup.IsMenuVisible)
+            {
+                if (tracing) TraceLog.Write("PosTimer skip menu open " + TraceLog.FgInfo());
+                return;
+            }
             if (_tick % 20 == 0) EnsureEverythingRunning();
             IntPtr shell = NativeMethods.FindWindow("Shell_TrayWnd", null);
             if (shell == IntPtr.Zero) return;
@@ -1262,11 +1367,15 @@ namespace TaskbarSearch
             int th = tr.Bottom - tr.Top;
             if (tw < 600 || th > 120)
             {
+                if (tracing) TraceLog.Write("PosTimer hide reason=taskbar-size tw=" + tw + " th=" + th);
                 if (Visible) { HidePopup(); NativeMethods.ShowWindow(Handle, 0); _fullscreenHidden = true; }
                 return;
             }
-            if (IsFullscreenAppActive() || IsTaskbarOffscreen(tr))
+            bool fs = IsFullscreenAppActive();
+            bool off = IsTaskbarOffscreen(tr);
+            if (fs || off)
             {
+                if (tracing) TraceLog.Write("PosTimer hide reason=" + (fs ? "fullscreen" : "taskbar-offscreen") + " popup=" + _popup.Visible + " menu=" + _popup.IsMenuVisible + " " + TraceLog.FgInfo());
                 if (Visible) { HidePopup(); NativeMethods.ShowWindow(Handle, 0); _fullscreenHidden = true; }
                 return;
             }
@@ -1283,7 +1392,9 @@ namespace TaskbarSearch
                 if (y < 0) y = 0;
                 NativeMethods.SetWindowPos(_popup.Handle, IntPtr.Zero, Left, y, _popup.Width, h, SWP_NOACTIVATE | SWP_NOZORDER);
             }
+            if (tracing) TraceLog.Write("PosTimer before EnsureOnTop popup=" + _popup.Visible + " menu=" + _popup.IsMenuVisible + " " + TraceLog.FgInfo());
             EnsureOnTop();
+            if (tracing) TraceLog.Write("PosTimer end popup=" + _popup.Visible + " menu=" + _popup.IsMenuVisible + " " + TraceLog.FgInfo());
         }
 
         // Explorer restarts recreate the taskbar above our window.  A visible
@@ -1293,6 +1404,7 @@ namespace TaskbarSearch
         private void EnsureOnTop()
         {
             if (Visible == false || IsHandleCreated == false) return;
+            if (_popup.IsMenuVisible) return;
             NativeMethods.POINT pt;
             pt.X = Left + BoxWidth / 2;
             pt.Y = Top + BoxHeight / 2;
@@ -1306,6 +1418,7 @@ namespace TaskbarSearch
             }
             if (ours == false)
             {
+                TraceLog.Write("EnsureOnTop raiseMain hit=" + hit + " " + TraceLog.FgInfo());
                 NativeMethods.SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0,
                     SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
             }
@@ -1325,11 +1438,13 @@ namespace TaskbarSearch
                 }
                 if (popupOurs == false)
                 {
+                    TraceLog.Write("EnsureOnTop raisePopup hit=" + hitPopup + " " + TraceLog.FgInfo());
                     NativeMethods.SetWindowPos(_popup.Handle, HWND_TOPMOST, 0, 0, 0, 0,
                         SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
                 }
                 if (IsOursForeground() && NativeMethods.GetForegroundWindow() == _popup.Handle)
                 {
+                    TraceLog.Write("EnsureOnTop popupIsForeground -> Activate");
                     Activate();
                     if (_box.Focused == false) _box.Focus();
                 }
